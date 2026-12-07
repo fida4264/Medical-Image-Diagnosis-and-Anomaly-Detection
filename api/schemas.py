@@ -44,10 +44,10 @@ class GradCAMMetadata(BaseModel):
 
 
 class AnomalyResultSchema(BaseModel):
-    anomaly_score: float = Field(description="Calculated Mahalanobis / OOD anomaly score")
-    anomaly_threshold: float = Field(description="Decision threshold for anomaly classification")
-    is_anomaly: bool = Field(description="Whether scan is classified as out-of-distribution anomaly")
-    anomaly_status: str = Field(description="Pattern classification: KNOWN_DISEASE or UNKNOWN_ANOMALY")
+    anomaly_score: Optional[float] = Field(default=None, description="Calculated Mahalanobis / reference anomaly score (null if unavailable)")
+    anomaly_threshold: Optional[float] = Field(default=None, description="Decision threshold for anomaly classification")
+    is_anomaly: bool = Field(description="Whether scan is classified as out-of-distribution or reference anomaly")
+    anomaly_status: str = Field(description="Pattern classification status (never silently coerced to 0.0)")
 
 
 class ExecutionTimingsSchema(BaseModel):

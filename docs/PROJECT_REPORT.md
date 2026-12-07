@@ -61,7 +61,7 @@ The primary objectives of this project are:
 1. Design and implement a unified AI framework supporting seven medical imaging modalities.
 2. Integrate GradCAM explainability to produce clinically interpretable visual explanations.
 3. Implement a multi-strategy OOD anomaly detection system for clinical safety.
-4. Build a production-ready REST API and web dashboard for direct clinical use.
+4. Build a production-ready REST API and web dashboard as an investigational research and clinical decision-support prototype (not for direct clinical diagnosis).
 5. Package the complete system as a deployable, containerized application.
 
 ---

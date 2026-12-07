@@ -44,12 +44,16 @@ class InvalidImageException(APIException):
         )
 
 
+_HTTP_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
+_HTTP_422 = getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422)
+
+
 class FileTooLargeException(APIException):
     def __init__(self, max_mb: float = 20.0) -> None:
         super().__init__(
             message=f"Uploaded file exceeds maximum allowed size of {max_mb:.1f} MB.",
             error_code="FILE_TOO_LARGE",
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=_HTTP_413,
         )
 
 
@@ -58,7 +62,7 @@ class UnsupportedModalityException(APIException):
         super().__init__(
             message=f"Modality '{modality}' is unsupported.",
             error_code="UNSUPPORTED_MODALITY",
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=_HTTP_422,
         )
 
 
@@ -149,7 +153,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             details=details,
         )
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=_HTTP_422,
             content=payload.model_dump(),
         )
 

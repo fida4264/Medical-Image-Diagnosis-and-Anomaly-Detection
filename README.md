@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🏥 Medical Image Diagnosis & Anomaly Detection Platform
+# 🏥 Medical Image Diagnosis & Anomaly Detection Platform (V3.0)
 
-### Multi-Modality Deep Learning System for Clinical Decision Support
+### Multi-Modality Deep Learning Research & Decision-Support Prototype
 
-[![Version](https://img.shields.io/badge/version-0.22.1.0-blue.svg)](https://github.com/your-repo)
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/V3_ARCHITECTURE.md)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-red.svg)](https://pytorch.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-green.svg)](https://fastapi.tiangolo.com)
@@ -22,31 +22,32 @@
 
 ## 🔬 Overview
 
-The **Medical Image Diagnosis and Anomaly Detection Platform** is a production-grade, full-stack AI system that unifies seven distinct medical imaging modalities under a single, orchestrated deep learning framework. It delivers:
+The **Medical Image Diagnosis & Anomaly Detection Platform (V3.0)** is an investigational research and clinical decision-support prototype unifying seven medical imaging modalities under a calibrated, quality-gated deep learning pipeline. It delivers:
 
-- 🧠 **Disease Classification** across 40+ clinical conditions
-- 🗺️ **GradCAM Visual Explanations** — anatomically localized AI evidence
-- ⚠️ **OOD Anomaly Detection** — clinical safety through distribution monitoring
-- 📄 **Automated Medical Reports** (PDF, Markdown, JSON)
-- 🌐 **Production REST API** with security hardening (FastAPI)
-- 💻 **Web Dashboard** (Gradio) for direct clinical use
-- 🐳 **Docker + Kubernetes** deployment artifacts
+- 🧠 **Calibrated Modality-Specific Classification** across 7 imaging modalities (ResNet-18 V2/V3 checkpoints)
+- 🗺️ **Grad-CAM V3.0 Visual Explanations** — validated Original, Heatmap, Overlay & Comparison PNGs with opacity control
+- 🛡️ **Separated Technical Assessment** — independent Image Quality, OOD Detection (`knn`/`mahalanobis`/`msp`/`entropy`/`energy`), and Within-Distribution Reference Anomaly Scoring
+- 💡 **Medical AI Explanation** — optional internal Google Gemini SDK integration with deterministic fallback (no provider details exposed in UI)
+- 📄 **Two-Layer Medical Draft Reports & Styled PDFs** — conventional modality-specific imaging drafts + verified references (WHO, NIH, NHS)
+- 🌐 **Authenticated FastAPI REST API** (`/predict`, `/api/v2/*`) & **Gradio 6 Web Dashboard**
 
-> ⚕️ **Clinical Disclaimer**: This platform is a decision-support research tool. All predictions must be reviewed by a qualified clinician before clinical application.
+> ⚕️ **Research Prototype Disclaimer**: This platform is an AI research and decision-support prototype only. It is NOT cleared for direct clinical diagnosis, does not replace qualified medical professionals, and does not prescribe medication or recommend surgery.
 
 ---
 
-## 🎯 Supported Modalities
+## 🎯 Supported Modalities (Verified V2/V3 Models)
 
-| # | Modality | Conditions Detected | Classes |
+| # | Modality | Task | Classes |
 |---|---|---|---|
-| 1 | 🧠 Brain MRI | No Tumor, Glioma, Meningioma, Pituitary | 4 |
-| 2 | 🧠 Brain CT | Normal, Hemorrhage, Ischemic Stroke, Contusion | 4 |
-| 3 | 🫁 Chest X-Ray | Normal, Pneumonia, COVID-19, Tuberculosis | 4+ |
-| 4 | 👁️ Retina | No DR, Mild/Moderate/Severe/Proliferative DR | 5 |
-| 5 | 🔬 Histopathology | Adenocarcinoma, Squamous Cell, SCLC + more | 8 |
-| 6 | 🩹 Skin Lesion | Melanoma, BCC, SCC, Nevi + more | 9 |
-| 7 | 📡 Ultrasound | Benign, Malignant, Normal | 3 |
+| 1 | 🧠 Brain MRI | Multiclass (4) | `glioma`, `meningioma`, `no_tumor`, `pituitary` |
+| 2 | 🧠 Brain CT | Binary (2, 5-Fold CV) | `normal`, `hemorrhage` |
+| 3 | 🫁 Chest X-Ray | Multiclass (4) | `covid`, `lung_opacity`, `normal`, `viral_pneumonia` |
+| 4 | 🔬 Histopathology | Multiclass (5) | `colon_adenocarcinoma`, `colon_normal`, `lung_adenocarcinoma`, `lung_normal`, `lung_squamous_cell_carcinoma` |
+| 5 | 👁️ Retina | Multi-Label (8) | `normal`, `diabetic_retinopathy`, `glaucoma`, `cataract`, `amd`, `hypertension`, `pathological_myopia`, `other_abnormality` |
+| 6 | 🩺 Skin Lesion | Multiclass (7) | `melanocytic_nevus`, `melanoma`, `benign_keratosis`, `basal_cell_carcinoma`, `actinic_keratosis`, `vascular_lesion`, `dermatofibroma` |
+| 7 | 📡 Ultrasound | Multiclass (3, 5-Fold CV) | `benign`, `malignant`, `normal` |
+
+**V3.0 Documentation:** [Audit](docs/V3_PROJECT_AUDIT.md) · [Architecture](docs/V3_ARCHITECTURE.md) · [Grad-CAM](docs/V3_GRADCAM.md) · [Anomaly/OOD](docs/V3_ANOMALY_ASSESSMENT.md) · [Calibration](docs/V3_CONFIDENCE_CALIBRATION.md) · [Gemini](docs/V3_GEMINI_INTEGRATION.md) · [Reports](docs/V3_MEDICAL_REPORTS.md) · [API](docs/V3_API_DOCUMENTATION.md) · [Limitations](docs/V3_LIMITATIONS.md) · [Review Guide](docs/V3_REVIEW_GUIDE.md)
 
 ---
 
@@ -221,6 +222,8 @@ make dev
 |---|---|
 | [User Manual](docs/USER_MANUAL.md) | End-user guide for the platform |
 | [Developer Manual](docs/DEVELOPER_MANUAL.md) | Architecture and developer guide |
+| [Project Structure](docs/PROJECT_STRUCTURE.md) | Clean V3.0 directory layout, run/test/train entrypoints |
+| [Project Cleanup Audit](docs/PROJECT_CLEANUP_AUDIT.md) | V3.0 repository cleanup & organization audit |
 | [Technical Documentation](docs/TECHNICAL_DOCUMENTATION.md) | System specs and API reference |
 | [API Reference](docs/API_REFERENCE.md) | Full endpoint documentation |
 | [Project Report](docs/PROJECT_REPORT.md) | FYP academic submission report |

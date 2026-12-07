@@ -42,8 +42,6 @@ def create_app() -> gr.Blocks:
 
     with gr.Blocks(
         title=f"{PLATFORM_NAME} {PLATFORM_VERSION}",
-        css=MEDICAL_CSS,
-        theme=theme,
     ) as app:
 
         # ── Sticky Header Banner ───────────────────────────────────────────────
@@ -74,7 +72,7 @@ def create_app() -> gr.Blocks:
                         return f"<div class='alert-error'>❌ Demo Execution Failed: {err}</div>"
 
                     disease      = res.get("predicted_class", "Unknown")
-                    conf         = float(res.get("confidence_score", 0.0))
+                    conf         = float(res.get("confidence_score") or 0.0)
                     reliability  = res.get("reliability", "low")
                     req_review   = bool(res.get("requires_review", True))
                     total_ms     = float(res.get("total_ms", 0.0))
@@ -84,10 +82,11 @@ def create_app() -> gr.Blocks:
                     topk_html    = _topk_bars(res.get("top_predictions", []))
                     request_id   = res.get("request_id", "")[:8]
 
-                    anom_score   = float(res.get("anomaly_score", 0.0))
+                    _anom_raw    = res.get("anomaly_score")
+                    anom_score_s = f"{float(_anom_raw):.3f}" if _anom_raw is not None else "UNAVAILABLE"
                     is_anom      = bool(res.get("is_anomaly", False))
                     anom_color   = "#ef4444" if is_anom else "#10b981"
-                    anom_label   = "OOD ANOMALY DETECTED" if is_anom else "NORMAL IN-DISTRIBUTION SCAN"
+                    anom_label   = res.get("anomaly_status", "UNAVAILABLE")
                     anom_cls     = "high-risk" if is_anom else "normal"
 
                     return f"""
@@ -116,7 +115,7 @@ def create_app() -> gr.Blocks:
 
                       <div style="margin-top:16px; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                         <div class="info-row"><span class="info-label">Imaging Modality</span><span class="info-value">{mod_display}</span></div>
-                        <div class="info-row"><span class="info-label">Anomaly Status</span><span class="badge {anom_cls}">{anom_label} ({anom_score:.3f})</span></div>
+                        <div class="info-row"><span class="info-label">Anomaly Status</span><span class="badge {anom_cls}">{anom_label} ({anom_score_s})</span></div>
                         <div class="info-row"><span class="info-label">Pipeline Latency</span><span class="info-value" style="font-family:'JetBrains Mono',monospace;">{total_ms:.1f} ms</span></div>
                         <div class="info-row"><span class="info-label">Pipeline Status</span><span class="badge badge-success">8/8 Stages Passed</span></div>
                       </div>
@@ -163,4 +162,6 @@ if __name__ == "__main__":
         server_port=7860,
         share=False,
         show_error=True,
+        theme=get_theme(),
+        css=MEDICAL_CSS,
     )

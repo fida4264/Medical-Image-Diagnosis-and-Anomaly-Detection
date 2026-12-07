@@ -7,7 +7,7 @@ from __future__ import annotations
 
 PLATFORM_NAME = "Medical AI Diagnostic Platform"
 PLATFORM_SUBTITLE = "Intelligent Medical Image Analysis & Anomaly Detection System"
-PLATFORM_VERSION = "v0.20.0.0"
+PLATFORM_VERSION = "v3.0.0"
 DEVELOPER_NAME = "Fidah"
 INSTITUTION = "University"
 DEPARTMENT = "Computer Science & Artificial Intelligence"
@@ -77,10 +77,10 @@ TECH_STACK = [
 ]
 
 APP_DESCRIPTION = (
-    "A production-grade Medical Image Diagnosis & Anomaly Detection Platform powered by "
-    "deep learning. Supports 7 imaging modalities with disease classification, GradCAM "
-    "visual explainability, out-of-distribution anomaly detection, automated clinical "
-    "report generation, and comprehensive prediction history management."
+    "An investigational Medical Image Diagnosis & Anomaly Detection research platform (V3.0) "
+    "supporting 7 imaging modalities with calibrated deep learning predictions, Grad-CAM visual "
+    "explainability, separated image-quality / OOD / anomaly assessment, Medical AI Explanation, "
+    "and two-layer downloadable PDF reports."
 )
 
 __all__ = [

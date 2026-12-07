@@ -35,14 +35,14 @@ def build_about_tab():
                 gr.Markdown("### 📖 Executive Overview")
                 gr.Markdown(APP_DESCRIPTION)
 
-                gr.Markdown("### 🏗️ Core Architecture Principles")
+                gr.Markdown("### 🏗️ Core Architecture Principles (V3.0)")
                 gr.Markdown(
                     """
-                    1. **Strict Decoupling**: Complete isolation between web interface, orchestration engine (`MedicalAIEngine`), and individual disease models.
-                    2. **Single State Carrier**: Every pipeline stage receives and mutates a single `EngineContext` object.
-                    3. **Universal Adapter Pattern**: Unified predictor interface (`BasePredictorAdapter`) normalizing all 7 modalities.
-                    4. **Explainability First**: Native integration of Layer-CAM heatmap visual explanation.
-                    5. **Anomaly Safety Net**: Out-of-distribution Mahalanobis feature distance and confidence thresholding for unknown conditions.
+                    1. **Validated V2/V3 Inference**: 7 modality-specific ResNet-18 models with deterministic preprocessing (`224x224` RGB).
+                    2. **Confidence & Calibration**: Temperature scaling (clamped `T >= 1.0` to prevent artificial sharpening) and per-label Retina sigmoid thresholds.
+                    3. **Separated Technical Assessment**: Independent evaluation of Classification Confidence, Image Quality, OOD Score, Reference Anomaly Score, and Calibration Status.
+                    4. **Grad-CAM Explainability**: Layer-specific saliency maps (`Original | Heatmap | Overlay`) with opacity control and download.
+                    5. **Intelligent Report Generation**: Two-layer conventional medical-style draft reports + validated educational explanations + styled PDF export.
                     """
                 )
 

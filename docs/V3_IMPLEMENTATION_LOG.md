@@ -1,0 +1,14 @@
+# V3.0 Implementation Log
+
+| Phase | Title | Status | Key Artifacts & Changes |
+| :---: | :--- | :---: | :--- |
+| **0** | Existing V2.0 Project Audit | Done | Audited dual V1/V2 codebase; ran baseline tests (910 passed, 1 failed); created `docs/V3_PROJECT_AUDIT.md`. |
+| **1** | Existing Integration Repairs | Done | Fixed `api/middleware.py` `Server` header & `/api/v2/predict` rate limits; fixed `api/exceptions.py` deprecation statuses; added `verify_api_key` & upload limit to `pipeline_v2/api_router.py`; routed `/predict` & `ui/` to `V2InferencePipeline`; fixed `ui/backend_bridge.py` DB/History/Benchmark/Report wiring; fixed Gradio 6.0 `launch()` args in `app.py`; updated `requirements.txt`, `.env.example`, `docs/PROJECT_REPORT.md`. |
+| **2** | Grad-CAM V3.0 | Done | Created `explainability/gradcam_v3.py` (`GradCAMV3Engine`); integrated into `V2InferencePipeline`, `/api/v2/gradcam`, `/api/v2/gradcam/{id}/{kind}`, `/predict`, and Gradio 3-panel Explainability tab with opacity slider & comparison download; added `tests/test_v3_gradcam.py`. |
+| **3** | Anomaly & OOD V3.0 | Done | Externalized thresholds & Retina caveat in `configs/v3_anomaly_thresholds.json`; created `anomaly_detection/assessment_v3.py` separating 6 technical signals; eliminated `0.0` defaults for missing scores; integrated `image_quality` & `technical_assessment` into `pipeline_v2`; added `tests/test_v3_anomaly_assessment.py`. |
+| **4** | Confidence & Reliability | Done | Created `calibration/reliability_summary.py` & `GET /api/v2/reliability`; clamped `brain_ct` runtime temperature (`T >= 1.0`) to prevent sharpening; added `< 0.50` low-confidence uncertainty flag in `QualityGateEvaluator`; added `tests/test_v3_confidence_reliability.py`. |
+| **5** | Gemini API Integration | Done | Created `gemini_assistant/` (`client.py`, `prompts.py`, `medical_knowledge.py`, `response_validator.py`, `explanation_engine.py`, `report_generator.py`) using `google-genai` SDK with timeout, retry, redaction, sanitization, and deterministic fallback; added `tests/test_v3_gemini_assistant.py`. |
+| **6** | Comprehensive Medical Reports & PDF | Done | Created `report_generation/` (`templates.py`, `report_builder.py`, `pdf_exporter.py`) with 7 modality templates, two-layer structure, mandatory disclaimer, and styled ReportLab PDF export; added `/api/v2/explain`, `/api/v2/report`, `/api/v2/report/{id}/pdf`; added `tests/test_v3_reports.py`. |
+| **7** | Frontend V3.0 Redesign | Done | Upgraded `ui/ui_configuration.py`, `ui/components/prediction_tab.py`, and `ui/components/about_tab.py` with V3.0 6-dimension technical assessment, 3-panel Grad-CAM, Medical AI Explanation tab, Two-Layer Report tab, and PDF download. |
+| **8** | Complete Testing | Done | Executed full `python -m pytest tests/ -q`: **952 passed, 0 failed**. |
+| **9** | Final Documentation | Done | Created `docs/V3_*.md` suite and updated `README.md`. |

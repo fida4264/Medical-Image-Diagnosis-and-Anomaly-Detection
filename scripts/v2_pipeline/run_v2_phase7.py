@@ -42,7 +42,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 # Project imports
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
 from training.v2_baseline.config import MODALITY_METADATA, ROOT as PROJ_ROOT, MODELS_DIR

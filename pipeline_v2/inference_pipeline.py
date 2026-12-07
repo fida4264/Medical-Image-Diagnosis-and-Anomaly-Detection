@@ -30,7 +30,14 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+from anomaly_detection.assessment_v3 import (
+    ImageQualityResult,
+    assess_image_quality,
+    build_technical_assessment,
+    load_anomaly_threshold_provenance,
+)
 from anomaly_detection.scoring import ReferenceDistributionAnomalyScorer
+from explainability.gradcam_v3 import GradCAMV3Engine
 from ood_detection.feature_distance import KNNDetector, MahalanobisDetector
 from ood_detection.modality_adapter import ModalityAdapter
 from ood_detection.scoring import OODScorer
@@ -51,6 +58,7 @@ from pipeline_v2.config import (
 from pipeline_v2.quality_gates import QualityGateEvaluator
 from pipeline_v2.schemas import (
     GateOutcome,
+    GradCAMOutput,
     QualityGateResult,
     QualityGateState,
     StructuredInferenceResponse,
@@ -92,7 +100,12 @@ class V2InferencePipeline:
         self._mahalanobis_detectors: Dict[str, MahalanobisDetector] = {}
         self._knn_detectors: Dict[str, KNNDetector] = {}
         self._anomaly_scorers: Dict[str, ReferenceDistributionAnomalyScorer] = {}
+        self._anomaly_provenance: Dict[str, Dict[str, Any]] = load_anomaly_threshold_provenance()
         self._anomaly_thresholds: Dict[str, float] = {
+            mod: float(info["threshold"])
+            for mod, info in self._anomaly_provenance.items()
+            if "threshold" in info
+        } or {
             "brain_mri": 153.55,
             "brain_ct": 819.15,
             "chest_xray": 55.13,
@@ -101,6 +114,7 @@ class V2InferencePipeline:
             "skin": 45.06,
             "ultrasound": 932.94,
         }
+        self._gradcam_engine = GradCAMV3Engine(device=str(self.device))
 
         self._load_artifacts()
 
@@ -172,6 +186,9 @@ class V2InferencePipeline:
         request_id: Optional[str] = None,
         patient_id: Optional[str] = None,
         ood_method_override: Optional[str] = None,
+        include_gradcam: bool = True,
+        gradcam_target_class: Optional[int] = None,
+        gradcam_alpha: float = 0.45,
     ) -> StructuredInferenceResponse:
         """
         Executes the hardened 10-step inference pipeline.
@@ -231,6 +248,7 @@ class V2InferencePipeline:
                 modality_error=modality_error,
                 model_available=False,
             )
+            iq_res = assess_image_quality(sanitized_img)
             self.audit_logger.record_inference(
                 request_id=req_id,
                 modality=clean_modality,
@@ -240,6 +258,28 @@ class V2InferencePipeline:
                 image_bytes=raw_bytes,
                 patient_pseudonym=patient_id,
                 error_code="VALIDATION_FAILED",
+            )
+            tech_assess = build_technical_assessment(
+                modality=clean_modality,
+                task="unknown",
+                predicted_class=None,
+                raw_top_score=None,
+                calibrated_top_score=None,
+                calibrated_probs=None,
+                calibration_applied=False,
+                temperature=None,
+                image_quality=iq_res,
+                ood_method=ood_method,
+                ood_score=None,
+                ood_threshold=None,
+                ood_status="UNAVAILABLE",
+                anomaly_method=None,
+                anomaly_score=None,
+                anomaly_threshold=None,
+                anomaly_status="UNAVAILABLE",
+                is_abstained=True,
+                gradcam_available=False,
+                limitations=gate_res.rejection_reasons,
             )
             return StructuredInferenceResponse(
                 request_id=req_id,
@@ -256,8 +296,15 @@ class V2InferencePipeline:
                 rejection_or_review_reasons=gate_res.rejection_reasons,
                 preprocessing_configuration={},
                 calibration_configuration={},
+                image_quality=iq_res.to_dict(),
+                technical_assessment=tech_assess,
                 limitations_notice=LEGAL_LIMITATIONS_NOTICE,
             )
+
+        # -------------------------------------------------------------
+        # Stage B.5: Separated Image Quality Assessment
+        # -------------------------------------------------------------
+        iq_res: ImageQualityResult = assess_image_quality(sanitized_img)
 
         # -------------------------------------------------------------
         # Stage C & D: Preprocessing & Baseline Model Forward Pass
@@ -339,13 +386,28 @@ class V2InferencePipeline:
                 retina_predictions_dict[c] = int(sigmoids[i] > tau)
 
             predicted_class = "multiple_or_normal"
-            top_prob = float(np.max(sigmoids))
-            calibrated = True
+            raw_top_prob = float(np.max(sigmoids))
+            top_prob = raw_top_prob
+            calibrated = bool(phase7_thresh)
 
         else:
-            # Multiclass modalities: apply Phase 7 temperature scaling
+            # Unscaled softmax for raw score comparison
+            raw_exp = np.exp(logits_1d - np.max(logits_1d))
+            raw_probs = raw_exp / np.sum(raw_exp)
+            raw_top_prob = float(np.max(raw_probs))
+
+            # Multiclass modalities: apply Phase 7 temperature scaling if present
+            # Never sharpen confidence artificially (clamp applied T >= 1.0)
             temp_cfg = (self._calibration_params or {}).get(clean_modality, {})
-            temperature_used = float(temp_cfg.get("temperature", 1.0))
+            if "temperature" in temp_cfg:
+                fitted_temp = float(temp_cfg["temperature"])
+                temperature_used = max(1.0, fitted_temp)
+                calibrated = True
+            else:
+                fitted_temp = 1.0
+                temperature_used = 1.0
+                calibrated = False
+
             scaled_logits = logits_1d / temperature_used
 
             # Softmax
@@ -356,7 +418,6 @@ class V2InferencePipeline:
             top_idx = int(np.argmax(probs))
             predicted_class = class_names[top_idx]
             top_prob = float(probs[top_idx])
-            calibrated = True
 
         # -------------------------------------------------------------
         # Stage F: Phase 8 Out-of-Distribution (OOD) Scoring
@@ -422,6 +483,7 @@ class V2InferencePipeline:
             ood_threshold=ood_threshold,
             anomaly_score=anomaly_score,
             anomaly_threshold=anomaly_threshold,
+            task=task,
         )
 
         is_abstained = gate_res.overall_status in (
@@ -451,10 +513,88 @@ class V2InferencePipeline:
         )
 
         # -------------------------------------------------------------
+        # Stage I.5: V3.0 Grad-CAM Explainability (Non-blocking)
+        # -------------------------------------------------------------
+        gradcam_out: Optional[GradCAMOutput] = None
+        if include_gradcam and adapter is not None and sanitized_img is not None:
+            try:
+                model_ref = getattr(adapter, "model", None)
+                transform_fn = getattr(adapter, "transform", None)
+                if isinstance(model_ref, torch.nn.Module) and transform_fn is not None:
+                    img_tensor = transform_fn(sanitized_img).unsqueeze(0)
+                    target_idx = gradcam_target_class
+                    if target_idx is None:
+                        if task == "multilabel" and calibrated_probs_dict:
+                            best_lbl = max(calibrated_probs_dict.items(), key=lambda kv: kv[1])[0]
+                            target_idx = class_names.index(best_lbl)
+                        elif predicted_class in class_names:
+                            target_idx = class_names.index(predicted_class)
+                    gcam_res = self._gradcam_engine.generate_for_image(
+                        model=model_ref,
+                        original_image=sanitized_img,
+                        input_tensor=img_tensor,
+                        request_id=req_id,
+                        class_names=class_names,
+                        target_class_idx=target_idx,
+                        alpha=gradcam_alpha,
+                        task=task,
+                    )
+                    gradcam_out = GradCAMOutput(**{
+                        k: gcam_res.to_dict()[k]
+                        for k in GradCAMOutput.model_fields.keys()
+                        if k in gcam_res.to_dict()
+                    })
+                else:
+                    gradcam_out = GradCAMOutput(
+                        available=False,
+                        unavailable_reason="Adapter does not expose a PyTorch nn.Module for Grad-CAM.",
+                        explanation="Grad-CAM explainability is unavailable for this adapter.",
+                    )
+            except Exception as g_exc:
+                logger.warning(f"Grad-CAM stage skipped for {req_id}: {g_exc}")
+                gradcam_out = GradCAMOutput(
+                    available=False,
+                    unavailable_reason=str(g_exc),
+                    explanation="Grad-CAM explainability could not be generated.",
+                )
+
+        # -------------------------------------------------------------
         # Stage J: Structured Response Assembly
         # -------------------------------------------------------------
         final_predicted_class = None if is_abstained else predicted_class
         final_confidence = None if is_abstained else round(top_prob, 4)
+
+        limitations_list: List[str] = []
+        if cfg.get("cv_limitation"):
+            limitations_list.append(str(cfg["cv_limitation"]))
+        if gate_res.rejection_reasons:
+            limitations_list.extend(gate_res.rejection_reasons)
+        if gate_res.review_reasons:
+            limitations_list.extend(gate_res.review_reasons)
+
+        tech_assessment = build_technical_assessment(
+            modality=clean_modality,
+            task=task,
+            predicted_class=predicted_class,
+            raw_top_score=raw_top_prob,
+            calibrated_top_score=top_prob,
+            calibrated_probs=calibrated_probs_dict,
+            calibration_applied=calibrated,
+            temperature=temperature_used,
+            image_quality=iq_res,
+            ood_method=ood_method,
+            ood_score=ood_score,
+            ood_threshold=ood_threshold,
+            ood_status=ood_status,
+            anomaly_method="mahalanobis_normal_reference" if anomaly_score is not None else None,
+            anomaly_score=anomaly_score,
+            anomaly_threshold=anomaly_threshold,
+            anomaly_status=anomaly_status,
+            anomaly_provenance=self._anomaly_provenance.get(clean_modality),
+            is_abstained=is_abstained,
+            gradcam_available=bool(gradcam_out and gradcam_out.available),
+            limitations=limitations_list,
+        )
 
         return StructuredInferenceResponse(
             request_id=req_id,
@@ -491,7 +631,13 @@ class V2InferencePipeline:
                 "task": task,
                 "method": "temperature_scaling" if task != "multilabel" else "per_label_f1_thresholding",
                 "temperature": temperature_used if task != "multilabel" else None,
+                "fitted_temperature": fitted_temp if task != "multilabel" else None,
+                "sharpening_prevented": bool(task != "multilabel" and fitted_temp < 1.0),
+                "calibrated": calibrated,
             },
+            gradcam=gradcam_out,
+            image_quality=iq_res.to_dict(),
+            technical_assessment=tech_assessment,
             limitations_notice=LEGAL_LIMITATIONS_NOTICE,
         )
 

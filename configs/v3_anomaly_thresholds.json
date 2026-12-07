@@ -1,0 +1,78 @@
+{
+  "schema_version": "3.0",
+  "source_artifact": "outputs/v2_phase8/metrics/ood_evaluation_summary.json",
+  "selection_method": "90% specificity on validation normal-reference distribution",
+  "score_orientation": "higher_is_more_anomalous",
+  "modalities": {
+    "brain_mri": {
+      "reference_class": "no_tumor",
+      "threshold": 153.5548,
+      "empirical_auroc": 0.9998,
+      "empirical_sensitivity_at_90_spec": 1.0,
+      "n_normal": 153,
+      "n_pathological": 455,
+      "reliable_detector": true,
+      "caveat": "Strong separation on benchmark split; scanner domain shifts still require clinical review."
+    },
+    "brain_ct": {
+      "reference_class": "normal",
+      "threshold": 819.1519,
+      "empirical_auroc": 1.0,
+      "empirical_sensitivity_at_90_spec": 1.0,
+      "n_normal": 12,
+      "n_pathological": 8,
+      "reliable_detector": true,
+      "caveat": "Derived from Fold 0 validation (N=20 total); wide statistical confidence interval due to small sample size."
+    },
+    "chest_xray": {
+      "reference_class": "normal",
+      "threshold": 55.1278,
+      "empirical_auroc": 0.9815,
+      "empirical_sensitivity_at_90_spec": 0.9578,
+      "n_normal": 300,
+      "n_pathological": 308,
+      "reliable_detector": true,
+      "caveat": "Does not localize specific radiographic findings; high score reflects global latent deviation from normal."
+    },
+    "histopathology": {
+      "reference_class": "colon_normal",
+      "threshold": 168.1536,
+      "empirical_auroc": 1.0,
+      "empirical_sensitivity_at_90_spec": 1.0,
+      "n_normal": 118,
+      "n_pathological": 490,
+      "reliable_detector": true,
+      "caveat": "Reference fitted on colon_normal tiles; LC25000 tiles lack slide-level IDs."
+    },
+    "retina": {
+      "reference_class": "normal",
+      "threshold": 133.0874,
+      "empirical_auroc": 0.5903,
+      "empirical_sensitivity_at_90_spec": 0.261,
+      "n_normal": 198,
+      "n_pathological": 410,
+      "reliable_detector": false,
+      "caveat": "WEAK DETECTOR: Retina normal-reference anomaly AUROC is 0.5903 (26.1% sensitivity at 90% specificity). Do not rely on anomaly score alone to rule out retinal pathology."
+    },
+    "skin": {
+      "reference_class": "melanocytic_nevus",
+      "threshold": 45.0623,
+      "empirical_auroc": 0.8149,
+      "empirical_sensitivity_at_90_spec": 0.62,
+      "n_normal": 395,
+      "n_pathological": 213,
+      "reliable_detector": true,
+      "caveat": "Reference uses melanocytic_nevus; moderate sensitivity (62.0% at 90% specificity) due to pigmented lesion overlap."
+    },
+    "ultrasound": {
+      "reference_class": "normal",
+      "threshold": 932.9368,
+      "empirical_auroc": 0.928,
+      "empirical_sensitivity_at_90_spec": 0.7121,
+      "n_normal": 12,
+      "n_pathological": 66,
+      "reliable_detector": true,
+      "caveat": "Derived from Fold 0 validation (N=78 total); still-image assessment does not replace dynamic ultrasound examination."
+    }
+  }
+}

@@ -253,6 +253,7 @@ class PolicyRegistry:
     def get(self, name: str, config: Optional[DecisionConfiguration] = None) -> IDecisionPolicy:
         if name not in self._policies:
             raise PolicyError(f"Unknown decision policy '{name}'. Available: {list(self._policies.keys())}")
+        # pyrefly: ignore [unexpected-keyword]
         return self._policies[name](config=config)
 
 

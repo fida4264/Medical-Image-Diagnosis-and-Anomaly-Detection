@@ -30,7 +30,8 @@ from api.schemas import (
 )
 from api.settings import settings
 from medical_ai_engine import MedicalAIEngine
-from medical_ai_engine.core.engine_context import EngineContext
+from pipeline_v2.inference_pipeline import get_pipeline_v2
+from pipeline_v2.schemas import StructuredInferenceResponse
 
 router = APIRouter(prefix="", tags=["Prediction Engine"])
 
@@ -95,84 +96,122 @@ def _validate_and_sanitize_image_file(file: UploadFile) -> str:
     return tmp_path
 
 
-def _build_prediction_response(ctx: EngineContext, patient_id: Optional[str] = None) -> PredictionResponse:
-    """Format EngineContext object into a standard PredictionResponse schema."""
-    mod_info  = ctx.modality_prediction or {}
-    dis_info  = ctx.disease_prediction or {}
-    conf_info = ctx.confidence or {}
-    cam_info  = ctx.gradcam_result or {}
-    anom_info = ctx.anomaly_result or {}
-    rpt_info  = ctx.clinical_report or {}
-
-    modality      = str(mod_info.get("detected_modality", "unknown"))
-    conf_score    = float(conf_info.get("score", dis_info.get("confidence", 0.0)))
-    reliability   = str(conf_info.get("reliability", "low")).upper()
-    req_review    = bool(conf_info.get("requires_manual_review", True))
-    predicted_cls = str(dis_info.get("predicted_class", "unknown"))
-
-    # Risk level calculation
-    if reliability == "HIGH" and not req_review:
-        risk_level = "LOW"
-    elif reliability == "MODERATE":
-        risk_level = "MODERATE"
-    else:
-        risk_level = "HIGH"
-    if bool(anom_info.get("is_anomaly", False)):
-        risk_level = "CRITICAL"
-
-    # Top-K predictions
-    top_items: List[TopPredictionItem] = []
-    for item in dis_info.get("top_k_predictions", []):
-        if isinstance(item, dict):
-            top_items.append(TopPredictionItem(
-                disease=str(item.get("disease", "unknown")),
-                confidence=float(item.get("confidence", 0.0)),
-            ))
-        elif isinstance(item, (list, tuple)) and len(item) >= 2:
-            top_items.append(TopPredictionItem(
-                disease=str(item[0]),
-                confidence=float(item[1]),
-            ))
-
-    is_anomaly     = bool(anom_info.get("is_anomaly", False))
-    anomaly_status = "UNKNOWN_ANOMALY" if is_anomaly else "KNOWN_DISEASE"
-
-    total_ms = 0.0
+def _detect_modality_advisory(image_path: str) -> str:
+    """Best-effort advisory modality detection when legacy /predict omits modality."""
     try:
-        total_ms = float(ctx.total_execution_ms() or 0.0)
+        from modality_classifier.inference.predict_modality import ModalityPredictor
+        predictor = ModalityPredictor()
+        with Image.open(image_path) as img:
+            res = predictor.predict(img.convert("RGB"))
+        detected = str(res.get("predicted_modality", "")).lower().strip()
+        if detected in SUPPORTED_MODALITIES:
+            return detected
     except Exception:
         pass
+    raise UnsupportedModalityException(
+        "missing (please specify one of: " + ", ".join(sorted(SUPPORTED_MODALITIES)) + ")"
+    )
+
+
+def _build_prediction_response_from_v2(
+    v2_resp: StructuredInferenceResponse,
+    patient_id: Optional[str] = None,
+    routing_mode: str = "explicit",
+    total_ms: float = 0.0,
+) -> PredictionResponse:
+    """Convert a V2 StructuredInferenceResponse into legacy PredictionResponse schema."""
+    probs = v2_resp.calibrated_probabilities or {}
+    sorted_probs = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
+    top_items = [
+        TopPredictionItem(disease=str(cls_name), confidence=float(prob))
+        for cls_name, prob in sorted_probs[:5]
+    ]
+
+    conf_score = float(v2_resp.confidence_score) if v2_resp.confidence_score is not None else 0.0
+    if v2_resp.is_abstained:
+        predicted_cls = f"ABSTAINED ({v2_resp.prediction_status.value})"
+        reliability = "LOW"
+        req_review = True
+    else:
+        predicted_cls = v2_resp.predicted_class or "unknown"
+        if conf_score >= 0.85 and v2_resp.prediction_status.value == "ACCEPTED_FOR_MODEL_OUTPUT":
+            reliability = "HIGH"
+            req_review = False
+        elif conf_score >= 0.65:
+            reliability = "MODERATE"
+            req_review = True
+        else:
+            reliability = "LOW"
+            req_review = True
+
+    is_ood = v2_resp.ood_status == "POTENTIALLY_OOD"
+    is_anom_dev = v2_resp.anomaly_status == "POTENTIAL_ABNORMALITY"
+    is_anomaly = bool(is_ood or is_anom_dev)
+
+    if is_ood:
+        anomaly_status = "OUT_OF_DISTRIBUTION"
+        risk_level = "CRITICAL"
+    elif is_anom_dev:
+        anomaly_status = "POTENTIAL_ABNORMALITY"
+        risk_level = "HIGH"
+    elif v2_resp.anomaly_score is None:
+        anomaly_status = "UNAVAILABLE"
+        risk_level = "HIGH" if req_review else "LOW"
+    else:
+        anomaly_status = "NORMAL_REFERENCE_ALIGNED"
+        risk_level = "LOW" if reliability == "HIGH" and not req_review else (
+            "MODERATE" if reliability == "MODERATE" else "HIGH"
+        )
+
+    anom_score_val = (
+        round(float(v2_resp.anomaly_score), 4)
+        if v2_resp.anomaly_score is not None
+        else None
+    )
+    anom_thresh_val = (
+        round(float(v2_resp.anomaly_threshold), 4)
+        if v2_resp.anomaly_threshold is not None
+        else None
+    )
+
+    reasons = "; ".join(v2_resp.rejection_or_review_reasons or [])
+    note = (
+        f"V2 Hardened Pipeline ({v2_resp.pipeline_version}) — Status: {v2_resp.prediction_status.value}. "
+        f"OOD: {v2_resp.ood_status}; Anomaly: {v2_resp.anomaly_status}."
+    )
+    if reasons:
+        note += f" Notes: {reasons}"
 
     return PredictionResponse(
-        request_id=ctx.request_id,
-        patient_id=str(patient_id or (ctx.metadata or {}).get("patient_id", "PT-ANON-001")),
-        modality=modality,
-        modality_confidence=float(mod_info.get("modality_confidence", 1.0)),
-        routing_mode=str(mod_info.get("routing_mode", "automatic")),
+        request_id=v2_resp.request_id,
+        patient_id=str(patient_id or "PT-ANON-001"),
+        modality=v2_resp.modality,
+        modality_confidence=1.0 if routing_mode == "explicit" else 0.8,
+        routing_mode=routing_mode,
         predicted_class=predicted_cls,
         confidence_score=round(conf_score, 4),
         reliability=reliability,
         requires_review=req_review,
         risk_level=risk_level,
-        primary_diagnosis=str(rpt_info.get("primary_diagnosis", predicted_cls)),
-        clinical_note=rpt_info.get("clinical_note"),
-        differential_diagnoses=list(rpt_info.get("differential_diagnoses", [])),
+        primary_diagnosis=predicted_cls,
+        clinical_note=note,
+        differential_diagnoses=[item.disease for item in top_items[1:4]],
         top_predictions=top_items,
         gradcam=GradCAMMetadata(
-            generated=bool(cam_info.get("heatmap_path")),
-            heatmap_path=cam_info.get("heatmap_path"),
-            target_layer=cam_info.get("target_layer"),
+            generated=bool(v2_resp.gradcam and v2_resp.gradcam.available),
+            heatmap_path=v2_resp.gradcam.overlay_path if (v2_resp.gradcam and v2_resp.gradcam.available) else None,
+            target_layer=v2_resp.gradcam.target_layer if v2_resp.gradcam else None,
         ),
         anomaly=AnomalyResultSchema(
-            anomaly_score=round(float(anom_info.get("anomaly_score", 0.0)), 4),
-            anomaly_threshold=round(float(anom_info.get("anomaly_threshold", 0.5)), 2),
+            anomaly_score=round(anom_score_val, 4),
+            anomaly_threshold=round(anom_thresh_val, 4),
             is_anomaly=is_anomaly,
             anomaly_status=anomaly_status,
         ),
         timings=ExecutionTimingsSchema(
             total_execution_ms=round(total_ms, 2),
         ),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=v2_resp.inference_timestamp,
     )
 
 
@@ -228,15 +267,27 @@ async def predict_single(
     tmp_path = _validate_and_sanitize_image_file(file)
 
     try:
-        override = None if (not modality or modality == "Auto Detect") else modality.lower()
-        extra_meta: Dict[str, Any] = {"patient_id": patient_id} if patient_id else {}
+        t0 = time.perf_counter()
+        if not modality or modality == "Auto Detect":
+            target_modality = _detect_modality_advisory(tmp_path)
+            routing_mode = "auto_detected_advisory"
+        else:
+            target_modality = modality.lower()
+            routing_mode = "explicit"
 
-        ctx: EngineContext = engine.execute(
-            image_source=tmp_path,
-            manual_modality_override=override,
-            extra_metadata=extra_meta,
+        pipeline = get_pipeline_v2()
+        v2_resp = pipeline.predict(
+            image_input=tmp_path,
+            modality=target_modality,
+            patient_id=patient_id,
         )
-        resp = _build_prediction_response(ctx, patient_id=patient_id)
+        total_ms = (time.perf_counter() - t0) * 1000.0
+        resp = _build_prediction_response_from_v2(
+            v2_resp,
+            patient_id=patient_id,
+            routing_mode=routing_mode,
+            total_ms=total_ms,
+        )
         _store_record_in_db(resp)
         return resp
     except (InvalidImageException, FileTooLargeException, UnsupportedModalityException, PredictionFailedException):
@@ -278,15 +329,29 @@ async def predict_batch(
     errors: List[Dict[str, Any]] = []
     override = None if (not modality or modality == "Auto Detect") else modality.lower()
 
+    pipeline = get_pipeline_v2()
     for f in files:
         tmp_path = None
         try:
+            t_item = time.perf_counter()
             tmp_path = _validate_and_sanitize_image_file(f)
-            ctx: EngineContext = engine.execute(
-                image_source=tmp_path,
-                manual_modality_override=override,
+            if override is None:
+                target_modality = _detect_modality_advisory(tmp_path)
+                routing_mode = "auto_detected_advisory"
+            else:
+                target_modality = override
+                routing_mode = "explicit"
+
+            v2_resp = pipeline.predict(
+                image_input=tmp_path,
+                modality=target_modality,
             )
-            resp = _build_prediction_response(ctx)
+            item_ms = (time.perf_counter() - t_item) * 1000.0
+            resp = _build_prediction_response_from_v2(
+                v2_resp,
+                routing_mode=routing_mode,
+                total_ms=item_ms,
+            )
             _store_record_in_db(resp)
             results.append(resp)
         except Exception as exc:

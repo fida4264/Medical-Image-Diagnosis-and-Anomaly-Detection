@@ -41,6 +41,22 @@ class QualityGateResult(BaseModel):
     gate_outcomes: Dict[str, GateOutcome] = Field(default_factory=dict, description="Outcomes of all checked gates")
 
 
+class GradCAMOutput(BaseModel):
+    """V3.0 Grad-CAM explainability payload."""
+    available: bool = Field(default=False, description="Whether valid Grad-CAM artifacts were generated")
+    target_layer: Optional[str] = Field(default=None, description="Target convolutional layer used")
+    target_class_idx: Optional[int] = Field(default=None, description="Target class index explained")
+    target_class_name: Optional[str] = Field(default=None, description="Target class name explained")
+    alpha: float = Field(default=0.45, description="Overlay blending opacity")
+    original_path: Optional[str] = Field(default=None, description="Saved original PNG path")
+    heatmap_path: Optional[str] = Field(default=None, description="Saved colormapped heatmap PNG path")
+    overlay_path: Optional[str] = Field(default=None, description="Saved original+heatmap overlay PNG path")
+    comparison_path: Optional[str] = Field(default=None, description="Saved 3-panel comparison PNG path")
+    explanation: str = Field(default="", description="Non-diagnostic explanation of saliency map")
+    unavailable_reason: Optional[str] = Field(default=None, description="Reason if Grad-CAM is unavailable")
+    limitations_notice: Optional[str] = Field(default=None, description="Scientific limitation notice")
+
+
 class StructuredInferenceResponse(BaseModel):
     """
     Comprehensive, versioned structured inference response schema for V2.0 Phase 9.
@@ -93,4 +109,7 @@ class StructuredInferenceResponse(BaseModel):
     # Provenance and configuration
     preprocessing_configuration: Dict[str, Any] = Field(default_factory=dict, description="Image transforms and input specs")
     calibration_configuration: Dict[str, Any] = Field(default_factory=dict, description="Temperature or threshold parameters applied")
+    gradcam: Optional[GradCAMOutput] = Field(default=None, description="V3.0 Grad-CAM explainability output")
+    image_quality: Optional[Dict[str, Any]] = Field(default=None, description="V3.0 separated technical image quality metrics")
+    technical_assessment: Optional[Dict[str, Any]] = Field(default=None, description="V3.0 separated 6-dimension technical assessment")
     limitations_notice: str = Field(description="Mandatory investigational research disclaimer")

@@ -16,7 +16,13 @@ from __future__ import annotations
 import gradio as gr
 from pathlib import Path
 from ui.ui_configuration import SUPPORTED_MODALITIES, MODALITY_KEY_MAP, MODALITY_ICONS
-from ui.backend_bridge import run_prediction, generate_report, export_report
+from ui.backend_bridge import (
+    run_v2_hardened_prediction,
+    reblend_gradcam_overlay,
+    generate_report,
+    export_report,
+)
+from report_generation.html_renderer import render_v3_report_html
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -244,6 +250,18 @@ def build_prediction_tab():
                     lines=1,
                 )
 
+                clinical_indication_input = gr.Textbox(
+                    label="Clinical Indication (optional)",
+                    placeholder="e.g. Persistent headache / screening (optional)",
+                    lines=1,
+                )
+
+                exam_date_input = gr.Textbox(
+                    label="Examination Date (optional)",
+                    placeholder="YYYY-MM-DD (optional)",
+                    lines=1,
+                )
+
                 analyze_btn = gr.Button(
                     "🚀 Run Complete Diagnostic Analysis",
                     variant="primary",
@@ -289,11 +307,20 @@ def build_prediction_tab():
                     with gr.TabItem("👁️ Explainability (GradCAM)"):
                         cam_label_html = gr.HTML(
                             value="<div style='color:#94a3b8;font-size:12px;padding:4px 0;'>"
-                                  "GradCAM heatmap highlights critical regions driving the prediction.</div>"
+                                  "Grad-CAM highlights regions influencing the model prediction. "
+                                  "It does not independently prove disease presence.</div>"
                         )
                         with gr.Row():
-                            cam_orig    = gr.Image(label="Original Scan",         interactive=False)
-                            cam_overlay = gr.Image(label="GradCAM Overlay",       interactive=False)
+                            cam_orig    = gr.Image(label="ORIGINAL MEDICAL IMAGE", interactive=False)
+                            cam_heatmap = gr.Image(label="GRAD-CAM HEATMAP", interactive=False)
+                            cam_overlay = gr.Image(label="IMAGE + HEATMAP OVERLAY", interactive=False)
+                        with gr.Row():
+                            cam_alpha_slider = gr.Slider(
+                                minimum=0.10, maximum=0.90, value=0.45, step=0.05,
+                                label="Overlay Opacity (α)",
+                            )
+                            cam_download_btn = gr.Button("⬇️ Download Grad-CAM Comparison", variant="secondary")
+                        cam_download_file = gr.File(label="Grad-CAM Visualization", interactive=False, visible=False)
                         cam_info = gr.HTML(
                             value="<div style='color:#94a3b8;font-size:12px;'>"
                                   "Run diagnostic analysis to generate the heatmap.</div>"
@@ -307,7 +334,14 @@ def build_prediction_tab():
                                   "Anomaly risk metrics will appear here after analysis.</div>"
                         )
 
-                    # ── Tab 4: Medical Report ────────────────────────────────
+                    # ── Tab 4: Medical AI Explanation ────────────────────────
+                    with gr.TabItem("🧠 Medical AI Explanation"):
+                        ai_explanation_html = gr.HTML(
+                            value="<div style='color:#94a3b8;padding:24px;font-size:13px;'>"
+                                  "Complete an analysis to view Medical AI Explanation and condition education.</div>"
+                        )
+
+                    # ── Tab 5: Medical Report ────────────────────────────────
                     with gr.TabItem("📋 Medical Report"):
                         report_html = gr.HTML(
                             value="<div style='color:#94a3b8;padding:24px;font-size:13px;'>"
@@ -339,8 +373,8 @@ def build_prediction_tab():
                 _pipeline_stages_loading(),
             )
 
-        def handle_analysis(img_path, modality_str, patient_id):
-            """Full analysis handler — builds all rich UI components."""
+        def handle_analysis(img_path, modality_str, patient_id, clinical_indication, exam_date):
+            """Full V3.0 analysis handler — builds all rich UI components."""
             if not img_path:
                 err_html = "<div class='alert-error'>❌ Please upload an image first.</div>"
                 return (
@@ -350,15 +384,17 @@ def build_prediction_tab():
                     {},
                     None,
                     None,
+                    None,
                     "<div style='color:#94a3b8;'>No data.</div>",
                     "<div class='result-card' style='text-align:center;padding:40px;color:#ef4444;'>No data.</div>",
+                    "<div style='color:#94a3b8;padding:20px;'>No explanation available.</div>",
                     "<div style='color:#94a3b8;padding:20px;'>No report.</div>",
                     {},
                     gr.update(visible=False),
                 )
 
             mod_key = MODALITY_KEY_MAP.get(modality_str)
-            success, res, err = run_prediction(img_path, mod_key, patient_id)
+            success, res, err = run_v2_hardened_prediction(img_path, mod_key, patient_id)
 
             if not success:
                 err_html = f"<div class='alert-error'>❌ {err}</div>"
@@ -373,8 +409,10 @@ def build_prediction_tab():
                     {},
                     None,
                     None,
+                    None,
                     "<div style='color:#ef4444;'>Error.</div>",
                     f"<div class='result-card' style='color:#ef4444;padding:40px;'>{err}</div>",
+                    f"<div style='color:#ef4444;padding:20px;'>{err}</div>",
                     "<div style='color:#ef4444;padding:20px;'>Error generating report.</div>",
                     {},
                     gr.update(visible=False),
@@ -383,8 +421,9 @@ def build_prediction_tab():
             # ── Extract prediction data ──────────────────────────────────────
             modality_display = res.get("modality", "Unknown").replace("_", " ").title()
             disease          = res.get("predicted_class", "Unknown")
-            conf             = float(res.get("confidence_score", 0.0))
-            conf_pct_str     = f"{conf * 100:.1f}%"
+            _conf_raw        = res.get("confidence_score")
+            conf             = float(_conf_raw) if _conf_raw is not None else 0.0
+            conf_pct_str     = f"{conf * 100:.1f}%" if _conf_raw is not None else "N/A (Abstained)"
             reliability      = res.get("reliability", "low")
             requires_review  = bool(res.get("requires_review", True))
             total_ms         = float(res.get("total_ms", 0.0))
@@ -459,20 +498,32 @@ def build_prediction_tab():
 
               <div style="margin-top:16px; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <div class="info-row">
-                  <span class="info-label">Reliability Index</span>
-                  <span class="badge" style="background:rgba(16,185,129,0.1);color:{rel_color};">{rel_label}</span>
+                  <span class="info-label">Numerical Confidence</span>
+                  <span class="badge" style="background:rgba(16,185,129,0.1);color:{rel_color};">{rel_label} (Not clinical certainty)</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Image Quality</span>
+                  <span class="info-value">{(res.get('image_quality') or {}).get('status', 'UNAVAILABLE')}</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">OOD Status</span>
+                  <span class="info-value">{res.get('ood_status', 'UNAVAILABLE')}</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Anomaly Status</span>
+                  <span class="info-value">{res.get('anomaly_status', 'UNAVAILABLE')}</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Calibration Status</span>
+                  <span class="info-value">{((res.get('technical_assessment') or {}).get('calibration_status') or {}).get('status', 'UNAVAILABLE')}</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Technical Assessment</span>
+                  <span class="info-value">{((res.get('technical_assessment') or {}).get('overall_assessment') or {}).get('category', 'Uncertain')}</span>
                 </div>
                 <div class="info-row">
                   <span class="info-label">Routing Mode</span>
                   <span class="info-value">{routing_mode.title()}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Case ID</span>
-                  <span class="info-value" style="font-family:'JetBrains Mono',monospace;">#{request_id}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Patient ID</span>
-                  <span class="info-value">{pid}</span>
                 </div>
                 <div class="info-row">
                   <span class="info-label">Pipeline Latency</span>
@@ -483,34 +534,47 @@ def build_prediction_tab():
             """
 
             # ── GradCAM info ────────────────────────────────────────────────
-            valid_heatmap = heatmap_path and Path(heatmap_path).exists()
-            cam_info_html = (
-                f"<div class='alert-success'>✅ GradCAM heatmap generated — "
-                f"attention map highlights discriminative regions.</div>"
-                if valid_heatmap else
-                "<div class='alert-warning'>ℹ️ GradCAM visualization generated on prediction "
-                "execution (displayed above).</div>"
-            )
+            gcam_avail = bool(res.get("gradcam_available", False))
+            gcam_orig_src = res.get("gradcam_original") if gcam_avail else img_path
+            gcam_hm_src = res.get("gradcam_heatmap") if gcam_avail else None
+            gcam_ov_src = res.get("gradcam_overlay") if gcam_avail else None
+            gcam_expl = res.get("gradcam_explanation") or ""
+            gcam_unavail = res.get("gradcam_unavailable_reason") or "Grad-CAM unavailable for this input/model."
+            gcam_layer = res.get("gradcam_target_layer") or "N/A"
+
+            if gcam_avail and gcam_hm_src and Path(gcam_hm_src).exists():
+                cam_info_html = (
+                    f"<div class='alert-success'>✅ <strong>Grad-CAM Generated</strong> "
+                    f"(Layer: <code>{gcam_layer}</code>)<br>{gcam_expl}</div>"
+                )
+            else:
+                cam_info_html = (
+                    f"<div class='alert-warning'>⚠️ <strong>Grad-CAM Unavailable:</strong> {gcam_unavail}</div>"
+                )
             cam_label_info = (
                 "<div style='display:flex;gap:12px;align-items:center;margin-bottom:8px;'>"
                 "<span class='img-compare-label'>Original</span>"
-                "<span style='color:#475569;'>→</span>"
-                "<span class='img-compare-label heatmap'>GradCAM Heatmap</span>"
+                "<span style='color:#475569;'>|</span>"
+                "<span class='img-compare-label heatmap'>Grad-CAM Heatmap</span>"
+                "<span style='color:#475569;'>|</span>"
+                "<span class='img-compare-label heatmap'>Image + Overlay</span>"
                 "</div>"
             )
-            overlay_src = img_path
-            if valid_heatmap:
-                overlay_src = heatmap_path
 
             # ── Anomaly Card ────────────────────────────────────────────────
-            anom_score  = float(res.get("anomaly_score", 0.0))
+            _anom_raw   = res.get("anomaly_score")
+            _thresh_raw = res.get("anomaly_threshold")
+            anom_score  = float(_anom_raw) if _anom_raw is not None else None
             is_anom     = bool(res.get("is_anomaly", False))
-            anom_thresh = float(res.get("anomaly_threshold", 0.5))
+            anom_thresh = float(_thresh_raw) if _thresh_raw is not None else None
 
-            anom_label = "OOD / UNKNOWN ANOMALY DETECTED" if is_anom else "NORMAL IN-DISTRIBUTION SCAN"
-            anom_color = "#ef4444" if is_anom else "#10b981"
+            anom_label = res.get("anomaly_status", "UNAVAILABLE")
+            anom_color = "#ef4444" if is_anom else ("#94a3b8" if anom_score is None else "#10b981")
             anom_cls   = "high-risk" if is_anom else "normal"
-            anom_pct   = min(100, int(anom_score * 100))
+            anom_pct   = min(100, int((anom_score / anom_thresh) * 50)) if (anom_score is not None and anom_thresh) else 0
+            anom_score_str = f"{anom_score:.4f}" if anom_score is not None else "UNAVAILABLE"
+            anom_thresh_str = f"{anom_thresh:.2f}" if anom_thresh is not None else "N/A"
+            anom_method_str = res.get("anomaly_method") or "UNAVAILABLE"
 
             anom_card = f"""
             <div class="result-card">
@@ -532,14 +596,14 @@ def build_prediction_tab():
                   </div>
                   <div style="font-size:38px;font-weight:900;color:{anom_color};
                        filter:drop-shadow(0 0 8px {anom_color}88);letter-spacing:-1px;">
-                    {anom_score:.4f}
+                    {anom_score_str}
                   </div>
                 </div>
                 <div style="text-align:right;">
                   <div style="font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;">
                     THRESHOLD
                   </div>
-                  <div style="font-size:28px;font-weight:800;color:#cbd5e1;">{anom_thresh:.2f}</div>
+                  <div style="font-size:28px;font-weight:800;color:#cbd5e1;">{anom_thresh_str}</div>
                 </div>
               </div>
 
@@ -555,76 +619,66 @@ def build_prediction_tab():
                 </div>
                 <div class="info-row">
                   <span class="info-label">Detection Method</span>
-                  <span class="info-value">Mahalanobis + Reconstruction Fusion</span>
+                  <span class="info-value">{anom_method_str} (OOD: {res.get('ood_method', 'knn')} / {res.get('ood_status', 'UNAVAILABLE')})</span>
                 </div>
                 <div class="info-row">
                   <span class="info-label">Score vs Threshold</span>
-                  <span class="info-value">{anom_score:.4f} / {anom_thresh:.2f}
-                    {'  🔴 EXCEEDED' if is_anom else '  ✅ WITHIN BOUNDS'}
+                  <span class="info-value">{anom_score_str} / {anom_thresh_str}
+                    {'  🔴 EXCEEDED' if is_anom else ('  ⚠️ UNAVAILABLE' if anom_score is None else '  ✅ WITHIN BOUNDS')}
                   </span>
                 </div>
               </div>
             </div>
             """
 
-            # ── Medical Report ───────────────────────────────────────────────
-            rpt_ok, rpt_data, rpt_err = generate_report(res)
-            primary_dx  = rpt_data.get("primary_diagnosis", disease)
-            clinical_note = rpt_data.get("clinical_note", res.get("clinical_note", ""))
-            diff_dx_list  = rpt_data.get("differential_diagnoses", res.get("differential_diagnoses", []))
-            diff_rows = "".join(
-                f"<div class='info-row'>"
-                f"  <span class='info-label'>{d.get('disease','—') if isinstance(d,dict) else str(d)}</span>"
-                f"  <span class='info-value'>{d.get('confidence','')*100:.1f}% conf.</span>"
-                f"</div>"
-                if isinstance(d, dict) else
-                f"<div class='info-row'><span class='info-label'>{d}</span></div>"
-                for d in diff_dx_list[:5]
-            ) or "<div style='color:#94a3b8;font-size:12px;'>None listed.</div>"
+            # ── Medical Report & AI Explanation ─────────────────────────────
+            p_meta = {"patient_id": patient_id} if patient_id else None
+            e_meta = {}
+            if clinical_indication:
+                e_meta["clinical_indication"] = clinical_indication
+            if exam_date:
+                e_meta["examination_date"] = exam_date
 
-            report_body = f"""
+            rpt_ok, rpt_data, rpt_err = generate_report(res, patient_info=p_meta, exam_info=e_meta or None)
+            primary_dx    = rpt_data.get("primary_diagnosis", disease)
+            clinical_note = rpt_data.get("clinical_note", res.get("clinical_note", ""))
+            ai_secs       = rpt_data.get("ai_explanation_sections") or {}
+            ver_refs      = rpt_data.get("verified_references") or []
+
+            refs_html = "".join(
+                f"<div style='font-size:12px;color:#94a3b8;margin-bottom:4px;'>• "
+                f"<strong style='color:#cbd5e1;'>{r.get('title', '')}</strong> — "
+                f"{r.get('organization', '')} ({r.get('source_type', '')}, {r.get('review_date', '')}) "
+                f"<a href='{r.get('url', '#')}' target='_blank' style='color:#38bdf8;'>{r.get('url', '')}</a></div>"
+                for r in ver_refs
+            ) or "<div style='color:#94a3b8;font-size:12px;'>No verified condition-specific reference available.</div>"
+
+            ai_expl_card = f"""
             <div class="result-card">
               <div class="result-card-header">
-                <span style="font-size:22px;">📋</span>
-                <span class="result-card-title">Medical AI Diagnostic Report — Case #{request_id}</span>
+                <span style="font-size:22px;">🧠</span>
+                <span class="result-card-title">Medical AI Explanation &amp; Condition Education</span>
               </div>
-
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 16px;">
-                <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-                  <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Primary Diagnosis</div>
-                  <div style="font-size:17px;font-weight:800;color:#f8fafc;">{primary_dx}</div>
-                </div>
-                <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-                  <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Confidence</div>
-                  <div style="font-size:17px;font-weight:800;color:{rel_color};">{conf_pct_str} ({rel_label})</div>
-                </div>
-                <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-                  <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Modality</div>
-                  <div style="font-size:17px;font-weight:800;color:#f8fafc;">{modality_display}</div>
-                </div>
-                <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-                  <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Anomaly Flag</div>
-                  <div style="font-size:17px;font-weight:800;color:{anom_color};">{'⚠️ Yes' if is_anom else '✅ No'}</div>
-                </div>
+              <div style="display:grid;gap:10px;margin-top:10px;">
+                <div class="info-row"><span class="info-label">Prediction Summary</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('prediction_summary', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Confidence &amp; Uncertainty</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('confidence_and_uncertainty', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Anomaly &amp; OOD Assessment</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('anomaly_and_ood_explanation', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Grad-CAM Explanation</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('gradcam_explanation', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Condition Education</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('condition_education', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Symptoms &amp; Risk Factors</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('symptoms_and_risk_factors', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Potential Complications</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('potential_complications', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">General Precautions</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('general_precautions', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Treatment Categories (Educational)</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('treatment_categories', 'Unavailable')}</span></div>
+                <div class="info-row"><span class="info-label">Procedures Education</span><span class="info-value" style="text-align:left;max-width:75%;">{ai_secs.get('procedures_education', 'Unavailable')}</span></div>
               </div>
-
-              <div style="margin-bottom:12px;">
-                <div style="font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Clinical Note</div>
-                <div style="font-size:13px;color:#cbd5e1;line-height:1.7;background:var(--navy-800);
-                     border-radius:10px;padding:14px;">{clinical_note or '—'}</div>
-              </div>
-
-              <div>
-                <div style="font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Differential Diagnoses</div>
-                {diff_rows}
-              </div>
-
-              <div class="alert-warning" style="margin-top:16px;">
-                ⚠️ <strong>Disclaimer:</strong> This AI report is intended as a clinical decision support
-                tool only. All findings must be verified by a qualified medical specialist.
+              <div style="margin-top:16px;">
+                <div style="font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;margin-bottom:6px;">Verified Medical References</div>
+                {refs_html}
               </div>
             </div>
             """
+
+            report_body = render_v3_report_html(rpt_data)
 
             # ── Pipeline done tracker ────────────────────────────────────────
             pipeline_done = _pipeline_stages_done(total_ms)
@@ -640,10 +694,12 @@ def build_prediction_tab():
                 pipeline_done,
                 diag_card,
                 res,
-                img_path,
-                overlay_src,
+                gcam_orig_src,
+                gcam_hm_src,
+                gcam_ov_src,
                 cam_label_info + cam_info_html,
                 anom_card,
+                ai_expl_card,
                 report_body,
                 rpt_data,
                 gr.update(visible=False),
@@ -656,20 +712,50 @@ def build_prediction_tab():
             outputs=[status_output, pipeline_tracker_out],
         ).then(
             fn=handle_analysis,
-            inputs=[image_input, modality_select, patient_id_input],
+            inputs=[image_input, modality_select, patient_id_input, clinical_indication_input, exam_date_input],
             outputs=[
                 status_output,
                 pipeline_tracker_out,
                 diag_output,
                 result_state,
                 cam_orig,
+                cam_heatmap,
                 cam_overlay,
                 cam_info,
                 anomaly_output,
+                ai_explanation_html,
                 report_html,
                 report_state,
                 download_file,
             ],
+        )
+
+        def update_cam_opacity(res_data, alpha_val):
+            if not res_data or not res_data.get("gradcam_available"):
+                return None
+            return reblend_gradcam_overlay(
+                res_data.get("gradcam_original"),
+                res_data.get("gradcam_heatmap"),
+                alpha=float(alpha_val),
+            )
+
+        def download_cam_comparison(res_data):
+            if not res_data or not res_data.get("gradcam_available"):
+                return gr.update(visible=False)
+            cmp_p = res_data.get("gradcam_comparison") or res_data.get("gradcam_overlay")
+            if cmp_p and Path(cmp_p).exists():
+                return gr.update(value=cmp_p, visible=True)
+            return gr.update(visible=False)
+
+        cam_alpha_slider.change(
+            fn=update_cam_opacity,
+            inputs=[result_state, cam_alpha_slider],
+            outputs=[cam_overlay],
+        )
+        cam_download_btn.click(
+            fn=download_cam_comparison,
+            inputs=[result_state],
+            outputs=[cam_download_file],
         )
 
         # Export handlers

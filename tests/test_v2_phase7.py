@@ -456,7 +456,7 @@ def test_13_calibration_artifacts_exist():
     )
 
     # Report file
-    report = ROOT / "V2.0_PHASE7_CALIBRATION_EXPLAINABILITY_REPORT.md"
+    report = ROOT / "docs" / "v2_reports" / "V2.0_PHASE7_CALIBRATION_EXPLAINABILITY_REPORT.md"
     assert report.exists(), f"Phase 7 report missing: {report}"
     size = report.stat().st_size
     assert size > 5000, f"Phase 7 report suspiciously small: {size} bytes"

@@ -134,7 +134,7 @@ def run_demo_pipeline(modality_radio_value: str):
     Generate a synthetic demo image and run the full prediction pipeline.
     Returns the full prediction result tuple identical to handle_analysis.
     """
-    from ui.backend_bridge import run_prediction, generate_report
+    from ui.backend_bridge import run_v2_hardened_prediction
 
     # Extract modality key from radio value
     mod_key = None
@@ -148,5 +148,5 @@ def run_demo_pipeline(modality_radio_value: str):
     img_path = _generate_demo_image(mod_key)
     patient_id = "DEMO-PT-2026"
 
-    success, res, err = run_prediction(img_path, mod_key, patient_id)
+    success, res, err = run_v2_hardened_prediction(img_path, mod_key, patient_id)
     return success, res, err, img_path

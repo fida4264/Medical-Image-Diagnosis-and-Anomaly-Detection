@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from api import __version__
 from api.settings import settings
 
 logger = logging.getLogger("MedicalAI.API.Middleware")
@@ -64,7 +65,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none';"
 
         # Mask generic server signature
-        response.headers["Server"] = "MedicalAI-Engine/1.0.0"
+        server_ver = ".".join(__version__.split(".")[:3])
+        response.headers["Server"] = f"MedicalAI-Engine/{server_ver}"
         return response
 
 
@@ -99,11 +101,16 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._ip_history: Dict[str, List[float]] = defaultdict(list)
 
     def _get_limit_for_path(self, path: str) -> int:
-        if path.startswith("/predict") or path.startswith("/batch-predict"):
+        if (
+            path.startswith("/predict")
+            or path.startswith("/batch-predict")
+            or path.startswith("/api/v2/predict")
+            or path.startswith("/api/v3/predict")
+        ):
             return settings.RATE_LIMIT_PREDICT_PER_MIN
         if path.startswith("/history"):
             return settings.RATE_LIMIT_HISTORY_PER_MIN
-        if path.startswith("/health"):
+        if path.startswith("/health") or path.startswith("/api/v2/health"):
             return settings.RATE_LIMIT_HEALTH_PER_MIN
         return settings.RATE_LIMIT_DEFAULT_PER_MIN
 

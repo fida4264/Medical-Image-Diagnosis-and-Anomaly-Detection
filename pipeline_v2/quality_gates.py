@@ -28,10 +28,12 @@ class QualityGateEvaluator:
         enforce_ood_rejection: bool = True,
         enforce_calibration: bool = True,
         anomaly_warning_only: bool = True,
+        low_confidence_threshold: float = 0.50,
     ):
         self.enforce_ood_rejection = enforce_ood_rejection
         self.enforce_calibration = enforce_calibration
         self.anomaly_warning_only = anomaly_warning_only
+        self.low_confidence_threshold = low_confidence_threshold
 
     def evaluate_gates(
         self,
@@ -48,6 +50,7 @@ class QualityGateEvaluator:
         ood_threshold: Optional[float] = None,
         anomaly_score: Optional[float] = None,
         anomaly_threshold: Optional[float] = None,
+        task: str = "multiclass",
     ) -> QualityGateResult:
         """
         Evaluates all operational gates and returns consolidated decision.
@@ -197,6 +200,24 @@ class QualityGateEvaluator:
                     message=f"Anomaly score ({anomaly_score:.2f}) aligned with normal reference baseline.",
                     details={"score": anomaly_score, "threshold": anomaly_threshold},
                 )
+
+        # Gate 7.5: Low-Confidence Uncertainty Check (Multiclass / Binary)
+        # Only emit GATE_CONFIDENCE_UNCERTAINTY when confidence falls below threshold,
+        # preserving the canonical 7-gate outcome keyset for normal runs.
+        if task != "multilabel" and probabilities is not None and len(probabilities) > 0:
+            max_prob = float(np.max(probabilities))
+            if max_prob < self.low_confidence_threshold:
+                msg = (
+                    f"Low calibrated prediction confidence ({max_prob:.4f} < {self.low_confidence_threshold:.2f}). "
+                    "Prediction is uncertain and requires professional review."
+                )
+                gate_outcomes["GATE_CONFIDENCE_UNCERTAINTY"] = GateOutcome(
+                    gate_name="GATE_CONFIDENCE_UNCERTAINTY",
+                    passed=False,
+                    message=msg,
+                    details={"max_prob": max_prob, "threshold": self.low_confidence_threshold},
+                )
+                review_reasons.append(msg)
 
         # Determine Final Operational State
         if is_anomaly:
