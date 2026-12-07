@@ -62,8 +62,7 @@ def build_benchmark_tab():
 
         # ── Styled HTML Leaderboard Table ─────────────────────────────────────
         gr.HTML("""
-        <div style="font-size:14px;font-weight:800;color:#f8fafc;margin-bottom:12px;
-             display:flex;align-items:center;gap:10px;">
+        <div class="subhead-title" style="font-size:14px;font-weight:800;">
           🏆 <span>Modality Performance Leaderboard</span>
         </div>
         """)
@@ -112,7 +111,7 @@ def build_benchmark_tab():
 
         # ── Detailed breakdown table (Dataframe) ──────────────────────────────
         gr.HTML("""
-        <div style="font-size:13px;font-weight:700;color:#94a3b8;margin-bottom:8px;
+        <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:8px;
              text-transform:uppercase;letter-spacing:1px;">
           Detailed Benchmark Metrics Table
         </div>

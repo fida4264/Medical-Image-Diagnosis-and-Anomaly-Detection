@@ -20,7 +20,7 @@ _ROOT = Path(__file__).parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from ui.theme import MEDICAL_CSS, get_theme
+from ui.theme import MEDICAL_CSS, THEME_HEAD_HTML, THEME_JS, get_theme
 from ui.ui_configuration import PLATFORM_NAME, PLATFORM_VERSION
 from ui.components.header import build_header
 from ui.components.landing_page import build_landing_page
@@ -51,7 +51,7 @@ def create_app() -> gr.Blocks:
         landing_col, launch_btn, demo_btn = build_landing_page()
 
         # ── Navigation Tabs ────────────────────────────────────────────────────
-        with gr.Tabs() as main_tabs:
+        with gr.Tabs(elem_classes=["med-anim-tabs"]) as main_tabs:
 
             with gr.TabItem("🏠 Overview & Dashboard", id="tab_home"):
                 build_home_dashboard()
@@ -164,4 +164,6 @@ if __name__ == "__main__":
         show_error=True,
         theme=get_theme(),
         css=MEDICAL_CSS,
+        head=THEME_HEAD_HTML,
+        js=THEME_JS,
     )

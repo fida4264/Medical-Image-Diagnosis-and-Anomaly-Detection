@@ -26,22 +26,22 @@ def build_landing_page() -> tuple:
       <div class="hero-grid-bg"></div>
 
       <!-- Badge -->
-      <div style="display:flex; justify-content:center;">
+      <div class="med-anim-1" style="display:flex; justify-content:center;">
         <div class="hero-badge">
           <span class="hero-badge-dot"></span>
-          v0.20.0 · Final Year Project · AI Research Platform
+          v3.0.0 · Medical AI Research Platform
         </div>
       </div>
 
       <!-- Title -->
-      <h1 class="hero-title">Medical Image<br/>Diagnosis AI</h1>
-      <p class="hero-subtitle">
+      <h1 class="hero-title med-anim-2">Medical Image<br/>Diagnosis AI</h1>
+      <p class="hero-subtitle med-anim-3">
         A state-of-the-art deep learning platform for automated multi-modality medical
         image analysis, disease classification, explainability, and anomaly detection.
       </p>
 
       <!-- Feature pills -->
-      <div class="hero-pill-row">
+      <div class="hero-pill-row med-anim-4">
         <span class="hero-pill">🧠 Brain MRI</span>
         <span class="hero-pill">🫁 Chest X-Ray</span>
         <span class="hero-pill">🧬 Histopathology</span>
@@ -53,7 +53,7 @@ def build_landing_page() -> tuple:
       </div>
 
       <!-- Stats -->
-      <div class="hero-stats-row">
+      <div class="hero-stats-row med-anim-5">
         <div class="hero-stat">
           <div class="hero-stat-val">7</div>
           <div class="hero-stat-lbl">Modalities</div>

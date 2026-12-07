@@ -88,7 +88,7 @@ def _confidence_gauge(score: float, reliability: str) -> str:
     <div class="gauge-container">
       <svg class="gauge-svg" viewBox="0 0 160 100" width="180" height="110">
         <!-- Track -->
-        <path d="{arc_d}" fill="none" stroke="#1e293b" stroke-width="12" stroke-linecap="round"/>
+        <path class="gauge-track" d="{arc_d}" fill="none" stroke="var(--bg-track, #1e293b)" stroke-width="12" stroke-linecap="round"/>
         <!-- Fill -->
         <path d="{fill_d}" fill="none" stroke="{color}" stroke-width="12" stroke-linecap="round"
               style="filter: drop-shadow(0 0 6px {color}aa);"/>
@@ -104,7 +104,7 @@ def _confidence_gauge(score: float, reliability: str) -> str:
 def _topk_bars(top_preds: list) -> str:
     """Render Top-K prediction probability bars."""
     if not top_preds:
-        return "<div style='color:#94a3b8; font-size:12px;'>No top-k data available.</div>"
+        return "<div style='color:var(--text-muted); font-size:12px;'>No top-k data available.</div>"
 
     bars = ""
     for i, item in enumerate(top_preds[:5]):
@@ -225,7 +225,7 @@ def build_prediction_tab():
             # ── Left Column: Input Controls ──────────────────────────────────
             with gr.Column(scale=1, min_width=280):
                 gr.HTML("""
-                <div style="font-size:11px;font-weight:700;color:#94a3b8;
+                <div style="font-size:11px;font-weight:700;color:var(--text-muted);
                      text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">
                     1 &nbsp;·&nbsp; Upload & Configure
                 </div>
@@ -282,7 +282,7 @@ def build_prediction_tab():
             # ── Right Column: Outputs ────────────────────────────────────────
             with gr.Column(scale=2):
                 gr.HTML("""
-                <div style="font-size:11px;font-weight:700;color:#94a3b8;
+                <div style="font-size:11px;font-weight:700;color:var(--text-muted);
                      text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">
                     2 &nbsp;·&nbsp; Diagnostic Results & Insights
                 </div>

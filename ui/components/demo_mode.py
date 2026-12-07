@@ -102,7 +102,7 @@ def build_demo_mode_section():
 
         gr.HTML("""
         <div class="demo-selector">
-          <div style="font-size:12px;font-weight:700;color:#94a3b8;
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);
                text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">
             Select Imaging Modality
           </div>
@@ -123,7 +123,7 @@ def build_demo_mode_section():
             elem_classes=["btn-primary"],
         )
         demo_status = gr.HTML(
-            value="<div style='color:#94a3b8;font-size:12px;'>Click above to start the demo.</div>"
+            value="<div style='color:var(--text-muted);font-size:12px;'>Click above to start the demo.</div>"
         )
 
     return modality_radio, demo_run_btn, demo_status

@@ -56,9 +56,9 @@ def render_v3_report_html(report: Dict[str, Any]) -> str:
       </div>
 
       <!-- 1. Prominent AI-Predicted Condition Header Badge -->
-      <div class="ai-predicted-banner" style="background:linear-gradient(90deg,#0F172A,#1E293B);border:1.5px solid #F59E0B;border-radius:10px;padding:14px 18px;margin:10px 0 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+      <div class="ai-predicted-banner" style="background:var(--report-banner-bg, linear-gradient(90deg,#0F172A,#1E293B));border:1.5px solid #F59E0B;border-radius:10px;padding:14px 18px;margin:10px 0 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
         <div>
-          <div style="font-size:10px;font-weight:700;color:#FBBF24;letter-spacing:1.2px;text-transform:uppercase;">
+          <div style="font-size:10px;font-weight:700;color:var(--report-banner-label, #FBBF24);letter-spacing:1.2px;text-transform:uppercase;">
             AI-PREDICTED CONDITION (UNCONFIRMED DRAFT — NOT A CLINICAL DIAGNOSIS)
           </div>
           <div style="margin-top:6px;display:inline-block;background:#FEF3C7;color:#0F172A;font-size:20px;font-weight:800;padding:4px 12px;border-radius:6px;border:1px solid #F59E0B;">
@@ -66,28 +66,28 @@ def render_v3_report_html(report: Dict[str, Any]) -> str:
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:10px;color:#94A3B8;text-transform:uppercase;font-weight:700;">Modality</div>
-          <div style="font-size:15px;font-weight:700;color:#F8FAFC;">{html.escape(str(modality_disp))}</div>
+          <div style="font-size:10px;color:var(--text-muted, #94A3B8);text-transform:uppercase;font-weight:700;">Modality</div>
+          <div style="font-size:15px;font-weight:700;color:var(--report-banner-value, #F8FAFC);">{html.escape(str(modality_disp))}</div>
         </div>
       </div>
 
       <!-- 2. Prediction Summary Grid -->
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 16px;">
-        <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Primary Predicted Disease</div>
+        <div class="v3-report-box" style="background:var(--bg-elevated, #0F172A);border-radius:10px;padding:14px;">
+          <div style="font-size:10px;color:var(--text-muted, #94a3b8);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Primary Predicted Disease</div>
           <div><span class="ai-pred-highlight" style="background:#FEF3C7;color:#0F172A;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid #F59E0B;font-size:15px;">{html.escape(primary_disp)}</span></div>
         </div>
-        <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Prediction Confidence</div>
-          <div style="font-size:17px;font-weight:800;color:#38BDF8;">{html.escape(str(conf_disp))}</div>
+        <div class="v3-report-box" style="background:var(--bg-elevated, #0F172A);border-radius:10px;padding:14px;">
+          <div style="font-size:10px;color:var(--text-muted, #94a3b8);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Prediction Confidence</div>
+          <div style="font-size:17px;font-weight:800;color:var(--accent-light, #38BDF8);">{html.escape(str(conf_disp))}</div>
         </div>
-        <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Technical Assessment &amp; Uncertainty</div>
-          <div style="font-size:13px;font-weight:700;color:#F8FAFC;">{html.escape(str(tech_status))}</div>
-          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Calibration: {html.escape(str(unc_status))}</div>
+        <div class="v3-report-box" style="background:var(--bg-elevated, #0F172A);border-radius:10px;padding:14px;">
+          <div style="font-size:10px;color:var(--text-muted, #94a3b8);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Technical Assessment &amp; Uncertainty</div>
+          <div style="font-size:13px;font-weight:700;color:var(--text-primary, #F8FAFC);">{html.escape(str(tech_status))}</div>
+          <div style="font-size:11px;color:var(--text-muted, #94a3b8);margin-top:2px;">Calibration: {html.escape(str(unc_status))}</div>
         </div>
-        <div style="background:var(--navy-800);border-radius:10px;padding:14px;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Alternative Predicted Classes</div>
+        <div class="v3-report-box" style="background:var(--bg-elevated, #0F172A);border-radius:10px;padding:14px;">
+          <div style="font-size:10px;color:var(--text-muted, #94a3b8);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Alternative Predicted Classes</div>
           <div>{alt_badges_html}</div>
         </div>
       </div>

@@ -67,7 +67,7 @@ def build_history_tab():
         gr.HTML("<div style='height:16px;'></div>")
 
         # ── History table ────────────────────────────────────────────────────
-        history_output = gr.HTML(value="<div style='color:#94a3b8;'>Loading history...</div>")
+        history_output = gr.HTML(value="<div style='color:var(--text-muted);'>Loading history...</div>")
 
         def render_history(mod_filter, limit):
             ok, records, msg = get_prediction_history(
@@ -75,7 +75,7 @@ def build_history_tab():
                 modality_filter=mod_filter if mod_filter != "All" else None,
             )
             if not records:
-                return "<div style='color:#94a3b8;padding:24px;'>No records found.</div>"
+                return "<div style='color:var(--text-muted);padding:24px;'>No records found.</div>"
 
             rows = ""
             for r in records:
@@ -86,13 +86,13 @@ def build_history_tab():
                 anom_col = "#ef4444" if r.get("is_anomaly") else "#10b981"
                 rows += f"""
                 <tr>
-                  <td style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#60a5fa;">
+                  <td style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent-light);">
                     #{str(r.get('request_id', 'N/A'))[:8]}
                   </td>
                   <td>{r.get('timestamp', 'N/A')[:19].replace('T',' ')}</td>
                   <td>{r.get('patient_id', 'N/A')}</td>
                   <td><span class="badge badge-info">{r.get('modality', 'N/A').replace('_',' ').title()}</span></td>
-                  <td style="font-weight:700;color:#f8fafc;">{r.get('predicted_class', 'N/A')}</td>
+                  <td style="font-weight:700;color:var(--text-primary);">{r.get('predicted_class', 'N/A')}</td>
                   <td style="font-weight:700;color:{rel_color};">{conf * 100:.1f}%</td>
                   <td><span class="badge" style="color:{rel_color};background:rgba(16,185,129,0.08);">{rel.upper()}</span></td>
                   <td style="font-weight:700;color:{anom_col};">{anom}</td>
@@ -107,7 +107,7 @@ def build_history_tab():
               <th>Reliability</th><th>Anomaly</th><th>Latency</th>
             </tr>
             """
-            info = f"<div style='color:#94a3b8;font-size:11px;padding:8px 0;'>Showing {len(records)} records</div>"
+            info = f"<div style='color:var(--text-muted);font-size:11px;padding:8px 0;'>Showing {len(records)} records</div>"
             if msg:
                 info += f"<div class='alert-warning' style='margin-bottom:8px;'>{msg}</div>"
 

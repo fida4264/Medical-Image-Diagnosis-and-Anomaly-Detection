@@ -121,8 +121,7 @@ def build_home_dashboard():
         with gr.Row():
             with gr.Column(scale=2):
                 gr.HTML("""
-                <div style="font-size:13px;font-weight:700;color:#f8fafc;margin-bottom:14px;
-                     display:flex;align-items:center;gap:10px;">
+                <div class="subhead-title">
                   📊 <span>Model Performance Leaderboard</span>
                 </div>
                 """)
@@ -168,8 +167,7 @@ def build_home_dashboard():
 
             with gr.Column(scale=1):
                 gr.HTML("""
-                <div style="font-size:13px;font-weight:700;color:#f8fafc;margin-bottom:14px;
-                     display:flex;align-items:center;gap:10px;">
+                <div class="subhead-title">
                   🖥️ <span>Engine Status</span>
                 </div>
                 """)
@@ -221,8 +219,7 @@ def build_home_dashboard():
         with gr.Row():
             with gr.Column():
                 gr.HTML("""
-                <div style="font-size:13px;font-weight:700;color:#f8fafc;margin-bottom:14px;
-                     display:flex;align-items:center;gap:10px;">
+                <div class="subhead-title">
                   📷 <span>Supported Imaging Modalities</span>
                 </div>
                 """)

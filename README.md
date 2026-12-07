@@ -29,7 +29,7 @@ The **Medical Image Diagnosis & Anomaly Detection Platform (V3.0)** is an invest
 - 🛡️ **Separated Technical Assessment** — independent Image Quality, OOD Detection (`knn`/`mahalanobis`/`msp`/`entropy`/`energy`), and Within-Distribution Reference Anomaly Scoring
 - 💡 **Medical AI Explanation** — optional internal Google Gemini SDK integration with deterministic fallback (no provider details exposed in UI)
 - 📄 **Two-Layer Medical Draft Reports & Styled PDFs** — conventional modality-specific imaging drafts + verified references (WHO, NIH, NHS)
-- 🌐 **Authenticated FastAPI REST API** (`/predict`, `/api/v2/*`) & **Gradio 6 Web Dashboard**
+- 🌐 **Authenticated FastAPI REST API** (`/predict`, `/api/v2/*`) & **Gradio 6 Web Dashboard** (Dark/Light themes with `localStorage` persistence, centered responsive layout, and reduced-motion-aware opening animations)
 
 > ⚕️ **Research Prototype Disclaimer**: This platform is an AI research and decision-support prototype only. It is NOT cleared for direct clinical diagnosis, does not replace qualified medical professionals, and does not prescribe medication or recommend surgery.
 
